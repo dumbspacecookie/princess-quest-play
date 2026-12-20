@@ -142,10 +142,14 @@ function queueStepKey(k) {
     wrap.style.width = 'min(calc(100vw - 16px), calc((100vh - 16px) * ' + ar.toFixed(4) + '))';
   } catch (_) {}
 })();
+// Phones and tablets (finger-sized pointer) have 3-4x screens: drawing every one of
+// those pixels made the game lag on a phone. They draw at most 1.5x and skip the
+// edge blur. The device decides this once; a key press does not change it.
+const LIGHT_GFX = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 function fitCanvas() {
   const r = canvas.getBoundingClientRect();
   if (!r.width || !r.height) return;
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = LIGHT_GFX ? Math.min(1.5, window.devicePixelRatio || 1) : (window.devicePixelRatio || 1);
   const bw = Math.max(1, Math.round(r.width * dpr));
   const bh = Math.max(1, Math.round(r.height * dpr));
   if (canvas.width !== bw || canvas.height !== bh) {
@@ -6378,9 +6382,10 @@ let pinResetHoldMs = 0;          // ms of continuous R-hold accumulated
 let pinResetChallenge = null;    // {q: '12 × 7', a: '84', entry: ''} when the parent-only math challenge is open
 let pinFailCount = 0;            // consecutive failed verifies — feeds exponential backoff
 let pinLockUntil = 0;            // Date.now() ms while the pinlock is temporarily locked out
-let parentUnlocked = false;      // Session-only: true once the parent has verified their PIN
-                                 //   in the current tab. Skips the gate on subsequent P-presses
-                                 //   until the tab is closed/reloaded. Not persisted.
+let parentUnlocked = false;      // True only while the parent is on the dashboard after typing
+                                 //   the PIN. Leaving the dashboard, or the app/tab going to the
+                                 //   background, locks it again (see the frame loop). Not persisted.
+document.addEventListener('visibilitychange', () => { if (document.hidden) parentUnlocked = false; });
 let pinResetConfirm = false;     // Y/N modal open
 let pinKeypadRects = [];         // populated by renderer, hit-tested by updater
 let pinResetPrevHeld = false;    // edge-detect R release
@@ -6489,7 +6494,7 @@ const TUTORIAL_LAST_STEP_MS = 4000;
 const TUTORIAL_STEPS = [
   { get msg() { return onTouch('Tap or use the arrow keys to walk.', 'Tap where you want to walk.'); }, cond: ()=>!!tutorialStartTile&&(player.x!==tutorialStartTile.x||player.y!==tutorialStartTile.y) },
   { msg:'Find a glowing crystal and stand next to it.', cond: ()=>nearestCrystalDist() <= 1 },
-  { msg:'Tap the crystal or press SPACE!', cond: ()=>state==='puzzle' || stars>0 },
+  { get msg() { return onTouch('Tap the crystal or press SPACE!', 'Tap the crystal!'); }, cond: ()=>state==='puzzle' || stars>0 },
   { msg:'Tap or click the right answer.', cond: ()=>stars>0 },
   { msg:'Yay! You earned a star! Explore to find more.', cond: ()=>tutorialStepMs>=TUTORIAL_LAST_STEP_MS },
 ];
@@ -7414,7 +7419,7 @@ function renderRaceOverlay() {
                               .map(c => c.name.split(' ')[0]).join(' or ') || 'a special hero';
         promptText = `🦸 Needs ${who} — press 1-5 to switch!`;
       } else {
-        promptText = `SPACE — Race ${race.name}!`;
+        promptText = onTouch(`SPACE — Race ${race.name}!`, `Tap — Race ${race.name}!`);
       }
       ctx.strokeText(promptText, bx, by - 22 + bob);
       ctx.fillStyle = locked ? '#c0c0d8' : (race.completed ? '#88ff88' : '#ffd700');
@@ -12242,7 +12247,7 @@ function renderDialog() {
     ctx.font = uiFont(15, '800');
     ctx.textAlign = 'right';
     const more = !lastPage || (dialog.npc && dialog.lineIdx < dialog.npc.lines.length - 1);
-    ctx.fillText(more ? 'Tap or press SPACE for next ▸' : 'Tap or press SPACE to continue ▸', dx + dw - 24 + bob, dy + dh - 24);
+    ctx.fillText(touchUI ? (more ? 'Tap for next ▸' : 'Tap to continue ▸') : (more ? 'Tap or press SPACE for next ▸' : 'Tap or press SPACE to continue ▸'), dx + dw - 24 + bob, dy + dh - 24);
   }
   // drawn last so the reading progress bar never covers it
   uiChip(lay.speaker, '🔊 Hear this', { px: 15, weight: '700' });
@@ -15905,22 +15910,22 @@ function renderWorld() {
     for (const p of PUZZLES) {
       if (p.solved) continue;
       const dx = p.x - player.x, dy = p.y - player.y;
-      if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1 && Math.abs(dx) + Math.abs(dy) >= 1) { const f = foot(p.x, p.y); worldPrompt('SPACE', f[0], f[1] - 70 + Math.sin(tick * 0.1) * 1.5, '#ffd700'); }
+      if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1 && Math.abs(dx) + Math.abs(dy) >= 1) { const f = foot(p.x, p.y); worldPrompt(onTouch('SPACE', 'Tap!'), f[0], f[1] - 70 + Math.sin(tick * 0.1) * 1.5, '#ffd700'); }
     }
     for (const pet of PETS) {
       if (pet.befriended) continue;
       const dx = pet.x - player.x, dy = pet.y - player.y;
-      if (Math.abs(dx) + Math.abs(dy) === 1) { const f = foot(pet.x, pet.y); worldPrompt('SPACE to befriend!', f[0], f[1] - 34, '#ffaadd'); }
+      if (Math.abs(dx) + Math.abs(dy) === 1) { const f = foot(pet.x, pet.y); worldPrompt(onTouch('SPACE to befriend!', 'Tap to befriend!'), f[0], f[1] - 34, '#ffaadd'); }
     }
     for (const n of NPCS) {
       const dx = n.x - player.x, dy = n.y - player.y;
-      if (Math.abs(dx) + Math.abs(dy) === 1) { const f = foot(n.x, n.y); worldPrompt('SPACE to talk', f[0], f[1] - 72 + Math.sin(tick * 0.1) * 1.5, '#7fe8ff'); }
+      if (Math.abs(dx) + Math.abs(dy) === 1) { const f = foot(n.x, n.y); worldPrompt(onTouch('SPACE to talk', 'Tap to talk'), f[0], f[1] - 72 + Math.sin(tick * 0.1) * 1.5, '#7fe8ff'); }
     }
   }
   ctx.restore();
 
   // Toy-diorama focus on the top and bottom edges
-  ART.tiltShift(ctx, canvas, SCREEN_W, SCREEN_H, 0.14, 0.88, 0.6);
+  if (!LIGHT_GFX) ART.tiltShift(ctx, canvas, SCREEN_W, SCREEN_H, 0.14, 0.88, 0.6);
 
   // ===== Post-processing pass for cinematic feel =====
   // Biome ambient tint (very subtle)
@@ -17461,7 +17466,7 @@ function renderWorldMap() {
   uiFitFont(head, 17, 12, bw - 80, '800');
   ctx.fillText(head, SCREEN_W / 2 + 18, by + 25);
   ctx.fillStyle = UI.muted; ctx.font = uiFont(12, '600');
-  ctx.fillText('Tap a land, then tap it again to travel · ← → and SPACE also work', SCREEN_W / 2 + 18, by + 44, bw - 80);
+  ctx.fillText(onTouch('Tap a land, then tap it again to travel · ← → and SPACE also work', 'Tap a land, then tap it again to travel'), SCREEN_W / 2 + 18, by + 44, bw - 80);
   ctx.restore();
 }
 // An undiscovered land: a dashed, see-through grey oval with a big '?'.
@@ -17801,6 +17806,9 @@ function stepOnce(dt) {
     // first one just opened, flashing the child through badges → puzzle in a
     // single frame. Each screen starts with a clean input buffer.
     if (state !== _lastFrameState) {
+      // Leaving the parent dashboard locks it again: on a phone the game stays
+      // open for days, so "unlocked for the session" meant unlocked for good.
+      if (_lastFrameState === 'dashboard') parentUnlocked = false;
       for (const k in pressed) pressed[k] = false;
       stepReqs.length = 0;
       _lastFrameState = state;
@@ -17991,8 +17999,8 @@ function renderStory() {
 /* ===== Parent Dashboard PIN lock ===== */
 function openParentGate() {
   dashResetDrill();
-  // If parent already verified their PIN this session (or never set one),
-  // go straight to the dashboard — no re-typing every time.
+  // If the parent is still unlocked (or never set a PIN), go straight to the
+  // dashboard. Leaving the dashboard locks it again, so this is rare.
   if (parentUnlocked || !parentPinHash) {
     if (!parentPinHash) {
       // No PIN yet → route through setup flow once
