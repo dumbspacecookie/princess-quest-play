@@ -1,0 +1,17 @@
+{
+  "name": "Princess Quest",
+  "short_name": "Princess Quest",
+  "description": "A learning adventure for ages 5-7: math, phonics, reading, patterns, animals and geography.",
+  "start_url": "PrincessQuest.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#0a0518",
+  "theme_color": "#1a0540",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
